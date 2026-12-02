@@ -57,14 +57,20 @@ VM in `scripts/spike-feega-npm-range.mjs` (network tier).
 worker-pool deadlock fix was dropped with "version drift". The template's one-line ifs
 now also match the two-line form. Fixture: `scripts/fixtures/esbuild-wasm-0.19.12-spawn-block.js`.
 
-## 7. Boot stalls on an OPFS handle that never arrives
+## 7. Reopen: the kernel worker script request hangs (Vivari.boot() timeout)
 
-`packages/kernel-host/opfs-persistence.js`. Restore opened each file with an unbounded
-`createSyncAccessHandle()`. A handle still held by the worker of a page that just closed
-can make that wait indefinitely (the restore loop's own comment records acquisitions that
-"never settle, wedging boot"), and `Vivari.boot()` then fails with "The kernel worker
-never reported ready" after 60 s. A read now gives up after 3 s and skips that entry.
-Not reproduced in a real browser: the cause (a closed page's worker holding the handle)
-is inferred, the bound is the defensive fix. Test: `scripts/spike-opfs-stuck-handle.mjs`
-(fake OPFS with a file whose handle never settles; restore must finish and restore the
-files around it).
+Observed in Chromium on a second page right after the first closed (same browser
+context, Service Worker already active): `Vivari.boot() did not complete within 60000ms`.
+In the stuck page the only pending request was the kernel worker's script
+(`/assets/kernel-worker-*.js`), the registration showed an active and a waiting
+worker, and the origin's Web Locks were empty. It does not reproduce every run.
+
+Two changes, neither proven to be the whole cause:
+
+- `packages/studio/public/sw.js` (shipped as `dist/assets/sw.js`): a request with
+  destination `worker` whose referrer is not a preview is left to the network instead of
+  going through `routeByClient` (`clients.get()` + pass-through fetch). A Web Worker a
+  preview app starts still goes to the VM. Test: case 15 of `scripts/spike-sw-routing.mjs`.
+- `packages/kernel-host/opfs-persistence.js`: restore gives up after 3 s on a file whose
+  `createSyncAccessHandle()` never settles and skips that entry (the restore loop's own
+  comment records such acquisitions wedging boot). Test: `scripts/spike-opfs-stuck-handle.mjs`.

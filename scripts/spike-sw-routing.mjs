@@ -140,9 +140,9 @@ function loadSw({ hostname = "localhost" } = {}) {
 // Dispatch one FetchEvent and report whether the SW claimed it. `responded` is
 // undefined when respondWith() was never called — i.e. the request was left to
 // the browser, which is the only outcome that cannot fail.
-function dispatch(ctx, { url, referrer = "", clientUrl = null, mode = "cors", method = "GET" }) {
+function dispatch(ctx, { url, referrer = "", clientUrl = null, mode = "cors", method = "GET", destination = "" }) {
   const event = {
-    request: { url, referrer, mode, method },
+    request: { url, referrer, mode, method, destination },
     clientId: clientUrl ? "client-1" : "",
     resultingClientId: "",
     respondWith(p) {
@@ -452,6 +452,19 @@ console.log("\n14. a frame a preview navigates to a root path stays in that prev
     const event = dispatch(ctx, { url: `${ORIGIN}/somewhere`, mode: "navigate", referrer });
     ok(event.responded === undefined, `a navigation from ${label} is still left to the browser`);
   }
+}
+
+console.log("\n15. a worker script requested by the embedding page is left to the network");
+{
+  const kernelWorkerScript = ORIGIN + "/assets/kernel-worker-abc123.js";
+  const page = ORIGIN + "/app/cloud/open";
+  const ctx = loadSw();
+  const event = dispatch(ctx, { url: kernelWorkerScript, referrer: page, clientUrl: page, destination: "worker" });
+  ok(event.responded === undefined, "the kernel worker script is not routed by client");
+  const nested = dispatch(ctx, { url: ORIGIN + "/assets/fs-worker-abc123.js", referrer: kernelWorkerScript, clientUrl: kernelWorkerScript, destination: "worker" });
+  ok(nested.responded === undefined, "a nested worker script is not routed by client");
+  const previewWorker = dispatch(ctx, { url: ORIGIN + "/worker.js", referrer: ORIGIN + "/preview/5173/", clientUrl: ORIGIN + "/preview/5173/", destination: "worker" });
+  ok(previewWorker.responded !== undefined, "a Web Worker the preview app starts is still proxied into the VM");
 }
 
 console.log(

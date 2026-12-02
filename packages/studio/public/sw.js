@@ -1358,6 +1358,13 @@ self.addEventListener("fetch", (event) => {
   // ever served from one.
   if (referrerIsOwnDevModule(event.request.referrer)) return;
 
+  // A worker script the embedding page (or one of its workers) starts is its own
+  // asset, never the VM's. Routed by client it waited on clients.get() and a
+  // pass-through fetch, and on a reopen right after another tab closed the kernel
+  // worker's script stayed pending until Vivari.boot() timed out. A Web Worker a
+  // preview app starts carries the preview page as referrer and is still proxied.
+  if (event.request.destination === "worker" && !referrerIsPreview(event.request.referrer)) return;
+
   // A frame a preview page navigates to a root path, such as Nuxt DevTools' panel at
   // /__nuxt_devtools__/client/, belongs to that preview: the app means its own server's
   // root, as it does for a root-path subresource (routeByClient). Left to the network,
