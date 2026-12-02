@@ -416,6 +416,7 @@ export default function (exports, require, module, process) {
     return ports ? ports.syncReceive(port) : undefined;
   };
   exports.markAsUntransferable = (obj) => obj;
+  exports.markAsUncloneable = () => undefined;
   exports.isMarkedAsUntransferable = () => false;
   exports.moveMessagePortToContext = () => {
     throw new Error("worker_threads.moveMessagePortToContext is not supported");

@@ -124,3 +124,9 @@ settles. `import()` took them as they were, so `(await import("./merge.js")).def
 died with `(intermediate value).default is not a function` and the dev server exited.
 `import()` now waits for the module's evaluation promise. Test: the top-level-await case in
 `scripts/spike-feega-fixes.mjs` (direct and nested).
+
+## 12. worker_threads.markAsUncloneable
+
+`packages/runtime/node/lib/worker_threads.js`. undici 7 calls it at load; it was missing, so
+`new CacheStorage` threw `webidl.util.markAsUncloneable is not a function` and every Vite
+config that imported undici (Qwik City's plugin) failed to load. Test: `scripts/spike-feega-fixes.mjs`.

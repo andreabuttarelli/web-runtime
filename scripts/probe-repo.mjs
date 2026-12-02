@@ -47,5 +47,5 @@ try {
 } catch (e) {
   console.log("ERR", String(e).slice(0, 600));
 }
-console.log(String(h.out ?? "").slice(-1500));
+console.log(String(h.out ?? "").slice(-9000));
 process.exit(0);

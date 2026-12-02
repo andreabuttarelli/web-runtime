@@ -143,6 +143,11 @@ fs.writeFileSync('/t/outer.mjs', 'export const value = (await import("./tla.mjs"
   console.log('NESTED ' + (nested.value === 42));
 })();
 `,
+  "worker_threads has markAsUncloneable (undici 7)": String.raw`
+const wt = require('worker_threads');
+const o = {};
+console.log('UNCLONEABLE ' + (typeof wt.markAsUncloneable === 'function' && wt.markAsUncloneable(o) === undefined));
+`,
   "import() of a data: URL module": String.raw`
 (async () => {
   const src = 'import os from "node:os"; export const x = 42; export default "d"; export const sep = typeof os.EOL;';
