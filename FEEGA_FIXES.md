@@ -130,3 +130,13 @@ died with `(intermediate value).default is not a function` and the dev server ex
 `packages/runtime/node/lib/worker_threads.js`. undici 7 calls it at load; it was missing, so
 `new CacheStorage` threw `webidl.util.markAsUncloneable is not a function` and every Vite
 config that imported undici (Qwik City's plugin) failed to load. Test: `scripts/spike-feega-fixes.mjs`.
+
+## 13. Named exports next to `export { x as "module.exports" }`
+
+`packages/runtime/esm.js`. A module that exports `{ plugin as "module.exports", helper }`
+makes `require()` return `plugin` verbatim, as Node does, and our transpile replaced the
+whole exports object with it: `helper` was gone for every importer. cssnano 9 (PostCSS
+config of Vite projects such as `vite-vanilla-js-template`) exports `isInvalidSelector`
+that way and `merge-rules` imports it, so every CSS file failed with `[postcss]
+isInvalidSelector is not a function`. The names the override lacks are now carried over as
+getters. Test: the `module.exports` case in `scripts/spike-feega-fixes.mjs`.

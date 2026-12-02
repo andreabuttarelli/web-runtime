@@ -812,8 +812,14 @@ export function transpileEsm(source, filename) {
   // The CJS-interop override runs AFTER the body (so the local binding exists) and
   // intentionally replaces the whole exports object: require() returns it verbatim,
   // matching `export { x as "module.exports" }` semantics. The override value is
-  // authored to carry its own default/named props, so dropping our getters is fine.
-  const tail = cjsOverride ? "\n;__oc_module.exports=" + cjsOverride + ";" : "";
+  // authored to carry its own default/named props, but not always: cssnano's
+  // `export { plugin as "module.exports", isInvalidSelector }` has the named export only
+  // on the module record, so the names the override lacks are carried over as getters.
+  const tail = cjsOverride
+    ? "\n;(function(o,v){if(v&&(typeof v==='object'||typeof v==='function')){Object.keys(o).forEach(function(k){" +
+      "if(k!=='default'&&!(k in v)){try{Object.defineProperty(v,k,{enumerable:true,configurable:true,get:function(){return o[k];}});}catch(e){}}});}" +
+      "__oc_module.exports=v;})(__oc_module.exports," + cjsOverride + ");"
+    : "";
   return head + applyEdits(source, edits) + tail;
 }
 
@@ -949,7 +955,11 @@ export function transpileEsmLive(source, filename) {
     reexportEarly.join("") +
     prelude.join("") +
     liveDefs.join("");
-  const tail = cjsOverride ? "\n;__oc_module.exports=" + cjsOverride + ";" : "";
+  const tail = cjsOverride
+    ? "\n;(function(o,v){if(v&&(typeof v==='object'||typeof v==='function')){Object.keys(o).forEach(function(k){" +
+      "if(k!=='default'&&!(k in v)){try{Object.defineProperty(v,k,{enumerable:true,configurable:true,get:function(){return o[k];}});}catch(e){}}});}" +
+      "__oc_module.exports=v;})(__oc_module.exports," + cjsOverride + ");"
+    : "";
   // Local export getters go INSIDE the `with` so their closures capture the body's
   // (block-scoped) top-level const/let bindings.
   return head + "with(__oc_live){" + localGetters.join("") + body + "\n}" + tail;

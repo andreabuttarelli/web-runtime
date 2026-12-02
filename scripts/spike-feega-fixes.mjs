@@ -148,6 +148,39 @@ const wt = require('worker_threads');
 const o = {};
 console.log('UNCLONEABLE ' + (typeof wt.markAsUncloneable === 'function' && wt.markAsUncloneable(o) === undefined));
 `,
+  "a re-export read through an import cycle is live (cssnano 9)": String.raw`
+const fs = require('fs');
+fs.writeFileSync('/t/lib.mjs', 'export function isInvalid() { return "ok"; }');
+fs.writeFileSync('/t/merge.mjs', 'import { isInvalid } from "./idx.mjs"; export const run = () => isInvalid();');
+fs.writeFileSync('/t/idx.mjs', 'import { run } from "./merge.mjs"; export { isInvalid } from "./lib.mjs"; export const go = () => run();');
+(async () => {
+  let value;
+  try { value = (await import('/t/idx.mjs')).go(); } catch (e) { console.log('ERR ' + e.message); }
+  console.log('LIVE ' + (value === 'ok'));
+})();
+`,
+  "an imported name exported with export { } (cssnano 9)": String.raw`
+const fs = require('fs');
+fs.writeFileSync('/t/b.mjs', 'export function isInvalid() { return "ok"; } export const other = 1;');
+fs.writeFileSync('/t/a.mjs', 'import { isInvalid } from "./b.mjs";\nimport other from "./b.mjs";\nexport {\n  isInvalid,\n  other,\n};');
+(async () => {
+  let value;
+  try { value = (await import('/t/a.mjs')).isInvalid(); } catch (e) { console.log('ERR ' + e.message); }
+  console.log('REEXPORT ' + (value === 'ok'));
+})();
+`,
+  "named exports survive next to export { x as 'module.exports' } (cssnano 9)": String.raw`
+const fs = require('fs');
+fs.writeFileSync('/t/plug.mjs', 'function creator() { return 1; }\ncreator.postcss = true;\nfunction named() { return "ok"; }\nexport { creator as default, creator as "module.exports", named };');
+fs.writeFileSync('/t/user.mjs', 'import { named } from "./plug.mjs";\nexport const result = named();');
+(async () => {
+  const viaRequire = require('/t/plug.mjs');
+  console.log('REQUIRE ' + (typeof viaRequire === 'function' && viaRequire.postcss === true));
+  let value;
+  try { value = (await import('/t/user.mjs')).result; } catch (e) { console.log('ERR ' + e.message); }
+  console.log('NAMED ' + (value === 'ok'));
+})();
+`,
   "import() of a data: URL module": String.raw`
 (async () => {
   const src = 'import os from "node:os"; export const x = 42; export default "d"; export const sep = typeof os.EOL;';
