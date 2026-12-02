@@ -27,6 +27,24 @@
 
 // Template of the child-spawn block esbuild-wasm ships in lib/main.js, with the
 // version literal replaced by the %VER% placeholder. Compiled to a regex below.
+const ESB_STOP_OLD = `  stopService = () => {
+    stdin.destroy();
+    stdout.destroy();
+    child.kill();
+    initializeWasCalled = false;
+    longLivedService = void 0;
+    stopService = void 0;
+  };
+`;
+const ESB_STOP_NEW = `  stopService = () => {
+    try { for (const t of __ocGo._scheduledTimeouts.values()) clearTimeout(t); } catch {}
+    if (__ocRefTimer) { clearInterval(__ocRefTimer); __ocRefTimer = null; }
+    initializeWasCalled = false;
+    longLivedService = void 0;
+    stopService = void 0;
+  };
+`;
+
 const ESB_INPROC_OLD = `  let [command, args] = esbuildCommandAndArgs();
   let child = child_process.spawn(command, args.concat(\`--service=\${"%VER%"}\`, "--ping"), {
     windowsHide: true,
@@ -50,14 +68,7 @@ const ESB_INPROC_OLD = `  let [command, args] = esbuildCommandAndArgs();
   const stdout = child.stdout;
   stdout.on("data", readFromStdout);
   stdout.on("end", afterClose);
-  stopService = () => {
-    stdin.destroy();
-    stdout.destroy();
-    child.kill();
-    initializeWasCalled = false;
-    longLivedService = void 0;
-    stopService = void 0;
-  };
+%STOP_OLD%
   let refCount = 0;
   child.unref();
   if (stdin.unref) {
@@ -165,13 +176,7 @@ const ESB_INPROC_NEW = `  // [Vivari] in-process esbuild service (no child spawn
   );
   let __ocRefCount = 0;
   let __ocRefTimer = null;
-  stopService = () => {
-    try { for (const t of __ocGo._scheduledTimeouts.values()) clearTimeout(t); } catch {}
-    if (__ocRefTimer) { clearInterval(__ocRefTimer); __ocRefTimer = null; }
-    initializeWasCalled = false;
-    longLivedService = void 0;
-    stopService = void 0;
-  };
+%STOP_NEW%
   // Hold the event loop open while a request is in flight — the inline Go service
   // parks on an fd-0 read that refs nothing, and a pending promise won't keep the
   // loop alive (mirrors the child transport's child.ref()/child.unref()). Needed
@@ -197,7 +202,9 @@ function compileOldRegex() {
     /\u0000([^\u0001]*)\u0001([^\u0002]*)\u0002/g,
     (_, cond, stmt) => `if \\(${cond}\\)(?: |\\n\\s*)${stmt}`,
   );
-  return new RegExp(tolerant.replace("%VER%", VER_CAPTURE));
+  const stopEscaped = ESB_STOP_OLD.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const withStop = tolerant.replace("%STOP_OLD%\n", "(" + stopEscaped + ")?");
+  return new RegExp(withStop.replace("%VER%", VER_CAPTURE));
 }
 const ESB_OLD_RE = compileOldRegex();
 
@@ -251,7 +258,8 @@ export function maybePatchEsbuildInProcess(source, filename, fs, path) {
     return null;
   }
   const version = m[1];
-  const replacement = ESB_INPROC_NEW.replaceAll("%VER%", version);
+  const stopBlock = m[2] ? ESB_STOP_NEW : "";
+  const replacement = ESB_INPROC_NEW.replace("%STOP_NEW%\n", () => stopBlock).replaceAll("%VER%", version);
   // Diagnostic: this process is about to host the resident esbuild Go wasm
   // service (~11 MB wasm + Go heap), a notable term in the memory readout.
   _inprocActive = true;

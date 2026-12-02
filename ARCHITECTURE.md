@@ -10,7 +10,7 @@ companion to [`AGENTS.md`](./AGENTS.md) (how to work in this repo) and
 
 ## 1. What it is
 
-Vivari is an open-source **WebContainer**: it runs Node-style projects
+Vivari is an open-source **in-browser runtime**: it runs Node-style projects
 (Vite dev server + HMR, React, NestJS, Express, `npm install`, `tsc`, …) **100%
 inside the browser tab**. There is no backend doing the work — the filesystem,
 the Node-compatible runtime, the process/PID model, and even TCP networking are

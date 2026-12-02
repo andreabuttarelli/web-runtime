@@ -1,6 +1,6 @@
 # Contributing to Vivari
 
-Thanks for your interest in Vivari — an open-source, browser-native WebContainer.
+Thanks for your interest in Vivari — an open-source, browser-native in-browser runtime.
 Contributions of all kinds are welcome: bug reports, docs, tests, and code.
 
 ## Ground rules

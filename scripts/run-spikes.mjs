@@ -442,6 +442,7 @@ const SPIKES = [
   // dependencies, which the spike asserts rather than assumes.
   { name: "bun-templates", file: "spike-bun-templates.mjs", net: false, needsWasm: true, timeout: 180000 },
   // --- network: graduated templates gated here -------------------------------
+  { name: "feega-esbuild-old", file: "spike-feega-esbuild-old.mjs", net: true, timeout: 180000 },
   { name: "feega-npm-range", file: "spike-feega-npm-range.mjs", net: true, timeout: 180000 },
   { name: "koa", file: "spike-koa.mjs", net: true },
   { name: "hono", file: "spike-hono.mjs", net: true },

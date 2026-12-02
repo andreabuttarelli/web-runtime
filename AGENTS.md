@@ -9,7 +9,7 @@ what was built and *why* — search it before assuming something is missing.
 
 ## What this project is
 
-Vivari is an open-source **WebContainer**: it runs Node-style projects
+Vivari is an open-source **in-browser runtime**: it runs Node-style projects
 (Vite + HMR, React, NestJS, Express, `npm install`, `tsc`) **entirely in the
 browser tab**, with no backend doing the work. The filesystem, a Node-compatible
 runtime, a process/PID model, and TCP-style networking are all emulated across
@@ -2272,7 +2272,7 @@ Vite 8's bundler is rolldown, whose wasm binding is a separate package. Up to
 rolldown **1.2.1** that package was one of rolldown's `optionalDependencies`, so
 npm's platform auto-select installed it on `wasm32` and rolldown's loader found it
 by `require`. **1.2.2 removed it from that list**, and nothing replaced it: from
-then on the loader's only remaining route was its WebContainer fallback, which
+then on the loader's only remaining route was its in-browser runtime fallback, which
 `execFileSync`s **`pnpm i @rolldown/binding-wasm32-wasi@<version>`** into
 `/tmp/rolldown-<version>` — a path that needs `pnpm` on the guest's PATH and a
 registry fetch at dev-server start. With npm alone the spawn fails, the loader
@@ -2282,7 +2282,7 @@ therefore lists the binding itself — the same move AGENTS.md already documents
 Next's `@next/swc-wasm-nodejs`, and it is better than the fallback either way: no
 runtime download and no dependency on which package managers a guest happens to
 have. Symptoms to recognise: the dev server never binds its port, and the log's
-last useful line is `[rolldown] Downloading … on WebContainer`. The version check
+last useful line is `[rolldown] Downloading … on in-browser runtime`. The version check
 that would reject a mismatched binding only runs under
 `NAPI_RS_ENFORCE_VERSION_CHECK`, so a binding whose range drifts away from
 rolldown's will be *used*, not rejected — keep the two ranges in step, and note that
@@ -3034,7 +3034,7 @@ MDX + expressive-code) and a themed **multi-page** site — surfaced four things
 
 - **Pin `astro ^5`, NOT the latest — Astro ≥6 is rolldown and does not load in-VM.** Astro 6/7
   move Vite 6 → Vite 7, whose bundler is rolldown. `astro dev` on Astro 7 logs
-  `[rolldown] Downloading @rolldown/binding-wasm32-wasi@1.2.1 on WebContainer` — so rolldown
+  `[rolldown] Downloading @rolldown/binding-wasm32-wasi@1.2.1 on in-browser runtime` — so rolldown
   *does* detect wasm and reach for a wasm binding — and then dies with
   `TypeError: Class extends value undefined is not a constructor or null` **before binding a
   port**. Same family as the `VITE_DEV = "npm run dev -- --configLoader native"` workaround in

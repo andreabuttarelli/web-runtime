@@ -380,7 +380,7 @@ export default function (exports, require, module, process, internalBinding) {
   }
 
   // --- randomness (WebCrypto-backed, synchronous) -------------------------
-  const webcrypto = globalThis.crypto;
+  const webcrypto = globalThis.__ocNativeCrypto || globalThis.crypto;
   function fillRandom(view) {
     const u8 = view instanceof Uint8Array ? view : new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
     for (let off = 0; off < u8.length; off += 65536) {

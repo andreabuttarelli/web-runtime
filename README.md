@@ -123,11 +123,11 @@ Service Worker previews an in-VM HTTP server live in an iframe. See
 
 ## How Vivari compares
 
-Against the **proprietary WebContainer**: Vivari runs the same class of project,
+Against the **proprietary in-browser runtimes**: Vivari runs the same class of project,
 and the difference is the terms. Vivari is MIT: no commercial license to
 negotiate, no per-seat or usage fee, and every asset can be self-hosted on a
 domain you control. It is **not an API-compatible drop-in**, though: the
-`FileSystemTree` shape `mount()` accepts is deliberately WebContainer-shaped,
+`FileSystemTree` shape `mount()` accepts is deliberately container-shaped,
 but the rest of the surface is its own, so moving an existing integration across
 is a port rather than an import swap.
 

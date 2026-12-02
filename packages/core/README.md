@@ -9,7 +9,7 @@ Not a shim: this runs Node's own `lib/` JavaScript, the real `npm`, `yarn` and
 [capability table](https://github.com/maitrungduc1410/vivari#yes-it-really-runs-this)
 for what is stable and what is still experimental.
 
-This is the framework-agnostic Vivari WebContainer SDK; see
+This is the framework-agnostic Vivari in-browser runtime SDK; see
 [`@vivari/react`](../react) for React bindings.
 
 ```bash
@@ -102,7 +102,7 @@ the way out.
 
 ### `vivari.mount(tree, { mountPoint?, signal? })`
 
-Write a declarative `FileSystemTree` (WebContainer-compatible shape) into the VFS.
+Write a declarative `FileSystemTree` (in-browser runtime-compatible shape) into the VFS.
 The whole tree goes over in one batched round-trip.
 
 ### `vivari.export(path?, { exclude?, signal? })`

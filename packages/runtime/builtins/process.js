@@ -220,6 +220,9 @@ export function createProcess({ pid = 1, ppid = 0, argv = [], env = {}, cwd = "/
     });
   };
 
+  if (globalThis.crypto && !globalThis.__ocNativeCrypto) {
+    Object.defineProperty(globalThis, "__ocNativeCrypto", { value: globalThis.crypto, configurable: true });
+  }
   const nativeNow = globalThis.performance?.now?.bind(globalThis.performance) ?? Date.now;
   const nowNs = () => BigInt(Math.round(nativeNow() * 1e6));
 

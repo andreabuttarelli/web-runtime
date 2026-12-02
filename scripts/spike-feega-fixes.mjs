@@ -73,6 +73,17 @@ const { pathToFileURL } = require('url');
   console.log('REQUIRETYPE ' + (code === 'ERR_INVALID_ARG_TYPE'));
 })();
 `,
+  "a global crypto replaced by a randomFillSync shim before node:crypto loads does not recurse (esbuild-wasm 0.18)": String.raw`
+Object.defineProperty(globalThis, 'crypto', {
+  configurable: true,
+  value: { getRandomValues(bytes) { return require('crypto').randomFillSync(bytes); } },
+});
+const bytes = new Uint8Array(16);
+let error = null;
+try { globalThis.crypto.getRandomValues(bytes); } catch (e) { error = e; }
+if (error) console.log('ERR ' + error.message);
+console.log('RANDOM ' + (!error && bytes.some((b) => b !== 0)));
+`,
   "import() of a data: URL module": String.raw`
 (async () => {
   const src = 'import os from "node:os"; export const x = 42; export default "d"; export const sep = typeof os.EOL;';
@@ -122,6 +133,15 @@ const { pathToFileURL } = require('url');
   const patched = maybePatchEsbuildInProcess(block, main, wasmPresent, path);
   ok(patched != null, "esbuild-wasm 0.19.12 (Vite 5's esbuild, braceless ifs) is patched in-process");
   ok(patched != null && patched.includes('--service=${"0.19.12"}'), "0.19.12 version threaded into --service");
+}
+
+{
+  const block = fsHost.readFileSync(new URL("./fixtures/esbuild-wasm-0.18.20-spawn-block.js", import.meta.url), "utf8");
+  const main = "/app/node_modules/esbuild/lib/main.js";
+  const patched = maybePatchEsbuildInProcess(block, main, { existsSync: () => true }, path);
+  ok(patched != null, "esbuild 0.18.20 (Vite 4's esbuild, no stopService) is patched in-process");
+  ok(patched != null && patched.includes('--service=${"0.18.20"}'), "0.18.20 version threaded into --service");
+  ok(patched != null && !/\bstopService\b/.test(patched), "no stopService reference where esbuild 0.18 has no such variable");
 }
 
 const h = await bootSpikeKernel();
