@@ -513,6 +513,7 @@ export function createRuntime({
   // start. Everything the runtime itself listens on is not — see message-port.js.
   const messagePorts = installMessagePort(globalThis, process.__wtHost);
   if (messagePorts && thread && thread.workerData) messagePorts.markGuestIn(thread.workerData);
+  if (messagePorts && thread && thread.workerData && thread.portMail) messagePorts.adoptMailboxes(thread.workerData, thread.portMail);
 
   // Expose the host's real markAsUntransferable so buffer.js's createPool() can mark
   // the shared pool untransferable to the platform's postMessage. Must be set BEFORE

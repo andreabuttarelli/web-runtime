@@ -2270,6 +2270,7 @@ export class Kernel {
         cwd,
         env: spec.env || {},
         workerData: spec.workerData,
+        portMail: spec.portMail,
         isThread: true,
         // child_process.fork rides this same path but boots in fork mode (a
         // main-thread process whose transferred port is a process IPC channel).

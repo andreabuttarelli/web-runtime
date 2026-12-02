@@ -79,6 +79,7 @@ export function bootProcess({
       // threadId defaults to our kernel pid (unique, non-zero for threads).
       threadId: isThread ? (spec.threadId || spec.pid) | 0 : 0,
       workerData: spec.workerData ?? null,
+      portMail: spec.portMail ?? null,
       parentPort: isThread ? threadPort : null,
     },
     // Breakpoint debugger: hand the runtime the debug SAB + an event sink. `send`

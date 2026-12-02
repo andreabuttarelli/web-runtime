@@ -84,6 +84,54 @@ try { globalThis.crypto.getRandomValues(bytes); } catch (e) { error = e; }
 if (error) console.log('ERR ' + error.message);
 console.log('RANDOM ' + (!error && bytes.some((b) => b !== 0)));
 `,
+  "receiveMessageOnPort after Atomics.wait returns what the worker posted (synckit)": String.raw`
+const { Worker, MessageChannel, receiveMessageOnPort } = require('worker_threads');
+const sab = new SharedArrayBuffer(8);
+const int = new Int32Array(sab);
+const { port1, port2 } = new MessageChannel();
+const code = "const { workerData } = require('worker_threads'); const int = new Int32Array(workerData.sab); workerData.port.postMessage({ id: 1, result: 'formatted' }); Atomics.store(int, 0, 1); Atomics.notify(int, 0);";
+const w = new Worker(code, { eval: true, workerData: { sab, port: port2 }, transferList: [port2] });
+Atomics.wait(int, 0, 0, 8000);
+const got = receiveMessageOnPort(port1);
+console.log('SYNC ' + (got && got.message && got.message.result === 'formatted'));
+w.terminate();
+`,
+  "a message handed out synchronously is not delivered again, and the next one still is": String.raw`
+const { Worker, MessageChannel, receiveMessageOnPort } = require('worker_threads');
+const sab = new SharedArrayBuffer(8);
+const int = new Int32Array(sab);
+const { port1, port2 } = new MessageChannel();
+const code = "const { workerData } = require('worker_threads'); const int = new Int32Array(workerData.sab); workerData.port.postMessage({ n: 1 }); workerData.port.postMessage({ n: 2 }); Atomics.store(int, 0, 1); Atomics.notify(int, 0);";
+const w = new Worker(code, { eval: true, workerData: { sab, port: port2 }, transferList: [port2] });
+Atomics.wait(int, 0, 0, 8000);
+const first = receiveMessageOnPort(port1);
+const seen = [];
+port1.on('message', (m) => seen.push(m.n));
+setTimeout(() => {
+  console.log('FIRST ' + (first && first.message.n === 1));
+  console.log('NODUP ' + (seen.length === 1 && seen[0] === 2));
+  w.terminate();
+  port1.close();
+}, 1500);
+`,
+  "a message that is not plain JSON is not handed out synchronously and still arrives asynchronously": String.raw`
+const { Worker, MessageChannel, receiveMessageOnPort } = require('worker_threads');
+const sab = new SharedArrayBuffer(8);
+const int = new Int32Array(sab);
+const { port1, port2 } = new MessageChannel();
+const code = "const { workerData } = require('worker_threads'); const int = new Int32Array(workerData.sab); workerData.port.postMessage({ when: new Date(0) }); Atomics.store(int, 0, 1); Atomics.notify(int, 0);";
+const w = new Worker(code, { eval: true, workerData: { sab, port: port2 }, transferList: [port2] });
+Atomics.wait(int, 0, 0, 8000);
+const sync = receiveMessageOnPort(port1);
+const seen = [];
+port1.on('message', (m) => seen.push(m));
+setTimeout(() => {
+  console.log('NOSYNC ' + (sync === undefined));
+  console.log('ASYNC ' + (seen.length === 1 && seen[0].when instanceof Date));
+  w.terminate();
+  port1.close();
+}, 1500);
+`,
   "import() of a data: URL module": String.raw`
 (async () => {
   const src = 'import os from "node:os"; export const x = 42; export default "d"; export const sep = typeof os.EOL;';

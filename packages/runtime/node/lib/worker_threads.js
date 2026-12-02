@@ -239,6 +239,7 @@ export default function (exports, require, module, process) {
         // *fork mode*: a normal (main-thread) process whose transferred port is an
         // IPC channel (process.send / 'message'), not a worker parentPort.
         isFork: !!options._ocFork,
+        portMail: ports && !options._ocFork ? ports.createMailboxes(options.workerData) : null,
       };
       // Hand the child's end of the channel to the kernel, which transfers it on
       // to the new worker as its parentPort. Data traffic then flows port1<->port2
@@ -411,7 +412,8 @@ export default function (exports, require, module, process) {
   exports.receiveMessageOnPort = (port) => {
     if (!port || typeof port.addEventListener !== "function") return undefined;
     const inbox = armInbox(port);
-    return inbox.length ? { message: inbox.shift() } : undefined;
+    if (inbox.length) return { message: inbox.shift() };
+    return ports ? ports.syncReceive(port) : undefined;
   };
   exports.markAsUntransferable = (obj) => obj;
   exports.isMarkedAsUntransferable = () => false;

@@ -96,12 +96,21 @@ lib read the global when first loaded, so it called the wrapper back (stack over
 `undefined`). It now uses the crypto captured when the process started. Test: the
 `randomFillSync` shim case in `spike-feega-fixes.mjs`.
 
-## Known, not fixed: eslint-plugin-prettier hangs (synckit)
+## 10. receiveMessageOnPort after Atomics.wait (synckit, eslint-plugin-prettier)
 
-`eslint-plugin-prettier` runs prettier through `synckit`: a worker posts its result on a
-MessagePort, the caller blocks on `Atomics.wait`, then reads the port with
-`receiveMessageOnPort`. A platform MessagePort does not deliver while the thread is
-blocked, so `receiveMessageOnPort` returns `undefined` after the wait returns `ok` and the
-lint never finishes. Any Vite project with `vite-plugin-eslint2` + `eslint-plugin-prettier`
-stops answering requests after the first one (`vite-vanilla-js-template`: "Preview timed
-out"). Needs a synchronous side channel for ports handed to a Worker.
+`packages/runtime/message-port.js`, `node/lib/worker_threads.js`, `kernel-host/kernel.js`,
+`runtime/boot.js`, `runtime/index.js`. `eslint-plugin-prettier` runs prettier through
+`synckit`: the worker posts its result on a MessagePort, the caller blocks on
+`Atomics.wait`, then reads the port with `receiveMessageOnPort`. A platform port delivers
+nothing to a blocked thread, so the read came back `undefined` and the lint never
+finished: any Vite project with `vite-plugin-eslint2` + `eslint-plugin-prettier` stopped
+answering after the first request (`vite-vanilla-js-template`: "Preview timed out").
+
+A guest port handed to a Worker in `workerData` now has a SharedArrayBuffer ring
+(1 MiB). The worker's `postMessage` also writes plain-JSON messages there;
+`receiveMessageOnPort` reads from it when the platform inbox is empty. The platform copy
+still arrives later: the parent counts arrivals and drops the ones already handed out. A
+message that is not plain JSON (Date, Error, transfer list) is written as a marker only, so
+counts stay aligned, and falls back to the platform path. Tests: three cases in
+`scripts/spike-feega-fixes.mjs` (answer after the wait, no duplicate delivery, non-JSON
+fallback).

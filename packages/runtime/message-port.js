@@ -48,6 +48,9 @@ const HANDLER = Symbol("vvPortOnmessage");
 const HANDLER_ENTRY = Symbol("vvPortOnmessageEntry");
 const CONTROL = Symbol("vvPortControl");
 const DELIVER = Symbol("vvPortDeliver");
+const PEER = Symbol("vvPortPeer");
+const MAIL_RX = Symbol("vvPortMailRx");
+const MAIL_TX = Symbol("vvPortMailTx");
 
 const CLOSE_TAG = "vivari:port-closed";
 const CLOSE_SIGNAL = Object.freeze({ __vvPortClose: CLOSE_TAG });
@@ -62,6 +65,96 @@ function findAccessor(proto, name) {
     if (d) return d.get || d.set ? d : null;
   }
   return null;
+}
+
+
+// ---- the synchronous side channel -------------------------------------------
+// synckit (behind eslint-plugin-prettier and most "sync call into a worker" code) has
+// the worker post its answer on a port, then blocks on Atomics.wait and reads the port
+// with receiveMessageOnPort. A platform port delivers nothing to a thread that is
+// blocked, so the read came back empty and the caller never finished. A port handed to
+// a Worker in workerData gets a single-producer ring in a SharedArrayBuffer: the
+// worker's postMessage also writes the message there, and receiveMessageOnPort reads it
+// from there. The platform's copy still arrives later; the reader counts arrivals and
+// drops the ones it already handed out. A message that is not plain JSON is written as
+// a marker only, so counts stay aligned and the reader falls back to the platform.
+const MAIL_CAPACITY = 1 << 20;
+const MAIL_HEADER_INTS = 4;
+const MAIL_HEADER_BYTES = MAIL_HEADER_INTS * 4;
+const MAIL_WRITE = 0;
+const MAIL_READ = 1;
+const MAIL_BROKEN = 2;
+const MAIL_ENTRY_HEADER = 8;
+const MAIL_JSON = 1;
+const MAIL_NATIVE_ONLY = 2;
+const MAIL_MAX_JSON = 256 * 1024;
+const MAIL_MAX_DEPTH = 8;
+
+const mailEncoder = new TextEncoder();
+const mailDecoder = new TextDecoder();
+
+function isPlainJson(v, depth) {
+  if (v === null) return true;
+  const t = typeof v;
+  if (t === "string" || t === "boolean") return true;
+  if (t === "number") return Number.isFinite(v);
+  if (t !== "object" || depth > MAIL_MAX_DEPTH) return false;
+  if (Array.isArray(v)) return v.every((x) => isPlainJson(x, depth + 1));
+  const proto = Object.getPrototypeOf(v);
+  if (proto !== Object.prototype && proto !== null) return false;
+  return Object.keys(v).every((k) => isPlainJson(v[k], depth + 1));
+}
+
+function mailRing(sab) {
+  return { header: new Int32Array(sab, 0, MAIL_HEADER_INTS), data: new Uint8Array(sab, MAIL_HEADER_BYTES, MAIL_CAPACITY) };
+}
+
+function mailWriteBytes(ring, at, bytes) {
+  const first = Math.min(bytes.length, MAIL_CAPACITY - at);
+  ring.data.set(bytes.subarray(0, first), at);
+  if (first < bytes.length) ring.data.set(bytes.subarray(first), 0);
+}
+
+function mailReadBytes(ring, at, length) {
+  const out = new Uint8Array(length);
+  const first = Math.min(length, MAIL_CAPACITY - at);
+  out.set(ring.data.subarray(at, at + first));
+  if (first < length) out.set(ring.data.subarray(0, length - first), first);
+  return out;
+}
+
+const mailPad = (n) => (n + 3) & ~3;
+
+function mailPush(ring, kind, payload) {
+  const w = Atomics.load(ring.header, MAIL_WRITE) >>> 0;
+  const r = Atomics.load(ring.header, MAIL_READ) >>> 0;
+  const size = MAIL_ENTRY_HEADER + mailPad(payload.length);
+  if (Atomics.load(ring.header, MAIL_BROKEN) || MAIL_CAPACITY - ((w - r) >>> 0) < size) {
+    Atomics.store(ring.header, MAIL_BROKEN, 1);
+    return;
+  }
+  const head = new Uint8Array(MAIL_ENTRY_HEADER);
+  const view = new DataView(head.buffer);
+  view.setUint32(0, payload.length, true);
+  view.setUint32(4, kind, true);
+  mailWriteBytes(ring, w % MAIL_CAPACITY, head);
+  if (payload.length) mailWriteBytes(ring, (w + MAIL_ENTRY_HEADER) % MAIL_CAPACITY, payload);
+  Atomics.store(ring.header, MAIL_WRITE, (w + size) | 0);
+}
+
+function mailPeek(ring) {
+  const w = Atomics.load(ring.header, MAIL_WRITE) >>> 0;
+  const r = Atomics.load(ring.header, MAIL_READ) >>> 0;
+  if (w === r) return null;
+  const head = new DataView(mailReadBytes(ring, r % MAIL_CAPACITY, MAIL_ENTRY_HEADER).buffer);
+  const length = head.getUint32(0, true);
+  const kind = head.getUint32(4, true);
+  const payload = length ? mailReadBytes(ring, (r + MAIL_ENTRY_HEADER) % MAIL_CAPACITY, length) : new Uint8Array(0);
+  return { kind, payload, size: MAIL_ENTRY_HEADER + mailPad(length), at: r };
+}
+
+function mailConsume(ring, entry) {
+  Atomics.store(ring.header, MAIL_READ, (entry.at + entry.size) | 0);
 }
 
 /**
@@ -106,6 +199,73 @@ export function installMessagePort(g, host) {
       } finally {
         state.internal--;
       }
+    },
+    // Parent side, at `new Worker`: one mailbox per guest port in workerData that has a
+    // peer here. Returns the buffers (null where there is none) in workerData order.
+    createMailboxes(workerData) {
+      return state.portsIn(workerData).map((port) => {
+        const peer = port[PEER];
+        if (!peer || peer[MAIL_RX] || typeof SharedArrayBuffer !== "function") return null;
+        const sab = new SharedArrayBuffer(MAIL_HEADER_BYTES + MAIL_CAPACITY);
+        const rx = { ring: mailRing(sab), next: 0, arrived: 0, handedOut: new Set() };
+        peer[MAIL_RX] = rx;
+        state.internalPortSetup(() => {
+          raw.add.call(peer, "message", (e) => {
+            if (isCloseSignal(e.data)) return;
+            const index = rx.arrived++;
+            if (rx.handedOut.delete(index)) e.stopImmediatePropagation();
+          });
+        });
+        return sab;
+      });
+    },
+    // Child side: the same ports, in the same order, adopt the buffers.
+    adoptMailboxes(workerData, buffers) {
+      if (!buffers) return;
+      const ports = state.portsIn(workerData);
+      buffers.forEach((sab, i) => {
+        if (sab && ports[i]) ports[i][MAIL_TX] = mailRing(sab);
+      });
+    },
+    // receiveMessageOnPort's synchronous read; undefined when nothing can be handed out.
+    syncReceive(port) {
+      const rx = port[MAIL_RX];
+      if (!rx) return undefined;
+      for (;;) {
+        const entry = mailPeek(rx.ring);
+        if (!entry) return undefined;
+        const index = rx.next;
+        if (index < rx.arrived) {
+          mailConsume(rx.ring, entry);
+          rx.next++;
+          continue;
+        }
+        if (entry.kind !== MAIL_JSON) return undefined;
+        mailConsume(rx.ring, entry);
+        rx.next++;
+        rx.handedOut.add(index);
+        return { message: JSON.parse(mailDecoder.decode(entry.payload)) };
+      }
+    },
+    portsIn(value) {
+      const found = [];
+      const visited = new WeakSet();
+      const scan = (v, depth) => {
+        if (!v || typeof v !== "object" || depth > 6) return;
+        if (v instanceof MP) return void found.push(v);
+        if (visited.has(v)) return;
+        visited.add(v);
+        const children = Array.isArray(v) ? v : Object.keys(v).map((k) => {
+          try {
+            return v[k];
+          } catch {
+            return undefined;
+          }
+        });
+        for (const c of children) scan(c, depth + 1);
+      };
+      scan(value, 0);
+      return found;
     },
     markGuest(port) {
       if (port instanceof MP) port[GUEST] = true;
@@ -422,6 +582,21 @@ export function installMessagePort(g, host) {
     return raw.close ? raw.close.apply(this, args) : undefined;
   };
 
+  proto.postMessage = function postMessage(value, transfer) {
+    const ring = this[MAIL_TX];
+    if (ring && state.internal === 0) {
+      const hasTransfer = Array.isArray(transfer) ? transfer.length > 0 : !!(transfer && transfer.transfer && transfer.transfer.length);
+      if (!hasTransfer && isPlainJson(value, 0)) {
+        const bytes = mailEncoder.encode(JSON.stringify(value));
+        if (bytes.length <= MAIL_MAX_JSON) mailPush(ring, MAIL_JSON, bytes);
+        else mailPush(ring, MAIL_NATIVE_ONLY, new Uint8Array(0));
+      } else {
+        mailPush(ring, MAIL_NATIVE_ONLY, new Uint8Array(0));
+      }
+    }
+    return raw.post.apply(this, arguments);
+  };
+
   // ---- the guest's constructor ----------------------------------------------
   // Both ends of a channel the guest builds are the guest's. The runtime keeps
   // NativeMessageChannel for its own plumbing.
@@ -430,6 +605,8 @@ export function installMessagePort(g, host) {
       super();
       this.port1[GUEST] = true;
       this.port2[GUEST] = true;
+      this.port1[PEER] = this.port2;
+      this.port2[PEER] = this.port1;
     }
   }
   state.MessageChannel = MessageChannel;
