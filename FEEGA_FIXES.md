@@ -86,7 +86,7 @@ script failed`: the app never started and the open showed no phase for minutes. 
 cold+warm opens on WebKit (property-pulse, 3 browsers at once): 1 of 8 hit it; 0 of 20
 after the change. A request whose referrer is a same-origin page that is not a preview (and
 not the bare origin) is now left to the network synchronously; an absent or origin-only
-referrer is still routed by client. Test: case 16 of `scripts/spike-sw-routing.mjs`.
+referrer is still routed by client. A module a preview loaded has a root-absolute URL and is the referrer of its own imports, so paths the worker routed into the VM are remembered and such a referrer still counts as a preview's (a first version bypassed them: `vite-vanilla-js-template` got 404 for every import of its entry module). Tests: cases 16 and 17 of `scripts/spike-sw-routing.mjs`.
 
 ## 9. node:crypto kept the global crypto it saw at load
 

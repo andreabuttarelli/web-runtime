@@ -1424,7 +1424,7 @@ function referrerProvesNotPreview(referrer) {
     return false;
   }
   if (r.origin !== self.location.origin || r.pathname === "/") return false;
-  return !/\/preview\/\d+\//.test(r.pathname);
+  return !/\/preview\/\d+\//.test(r.pathname) && !servedPaths.has(r.pathname);
 }
 
 // Resolve a root-absolute request to its in-VM port by inspecting the client
@@ -1439,7 +1439,18 @@ async function routeByClient(event, url) {
   }
   const m = clientUrl.match(/\/preview\/(\d+)\//);
   if (!m) return passThrough(event, url);
+  rememberServed(url.pathname);
   return handlePreview(event, parseInt(m[1], 10), url.pathname + url.search);
+}
+
+// A module a preview loaded has a root-absolute URL, so the requests it makes carry that
+// URL as referrer, not the preview page's. Paths routed into the VM are remembered, so
+// such a referrer is still known for what it is.
+const SERVED_LIMIT = 5000;
+const servedPaths = new Set();
+function rememberServed(pathname) {
+  if (servedPaths.size >= SERVED_LIMIT) servedPaths.delete(servedPaths.values().next().value);
+  servedPaths.add(pathname);
 }
 
 // True when a referrer is a same-origin URL that is NOT a preview page. Lets the

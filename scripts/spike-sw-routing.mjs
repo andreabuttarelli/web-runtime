@@ -483,6 +483,22 @@ console.log("\n16. the embedding page's own requests never wait on the service w
   ok(preview.responded !== undefined, "a request from a preview page still reaches the VM");
 }
 
+console.log("\n17. a module a preview served keeps routing the requests it makes");
+{
+  const previewPage = ORIGIN + "/preview/5173/";
+  const ctx = loadSw();
+  const entry = dispatch(ctx, { url: ORIGIN + "/src/js/main.js", referrer: previewPage, clientUrl: previewPage });
+  await entry.responded;
+  ok(ctx.__proxied?.port === 5173, "the entry module reaches the VM");
+  ctx.__proxied = null;
+  const css = dispatch(ctx, { url: ORIGIN + "/node_modules/reset/css/reset.css", referrer: ORIGIN + "/src/js/main.js", clientUrl: previewPage });
+  ok(css.responded !== undefined, "an import of that module is not taken for the page's own request");
+  await css.responded;
+  ok(ctx.__proxied?.port === 5173, "and reaches the VM");
+  const unserved = dispatch(ctx, { url: ORIGIN + "/.vite-deps/x.js", referrer: ORIGIN + "/src/other.js", clientUrl: ORIGIN + "/app/cloud/open" });
+  ok(unserved.responded === undefined, "a module the VM never served still counts as the page's own");
+}
+
 console.log(
   failed === 0
     ? "\n✓ service worker routing holds"
