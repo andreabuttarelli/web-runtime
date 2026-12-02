@@ -115,10 +115,34 @@ export async function createOpfsPersistence({
       ah.close();
     }
   }
+  // A handle a closed page's worker still holds can make createSyncAccessHandle wait
+  // with no end; a read gives up after HANDLE_WAIT_MS (the entry is skipped) instead of
+  // holding the kernel at boot until Vivari.boot() times out.
+  const HANDLE_WAIT_MS = 3000;
+  function acquireHandle(fh) {
+    return new Promise((resolve, reject) => {
+      let gaveUp = false;
+      const timer = setTimeout(() => {
+        gaveUp = true;
+        reject(new Error("OPFS sync access handle not granted within " + HANDLE_WAIT_MS + "ms"));
+      }, HANDLE_WAIT_MS);
+      fh.createSyncAccessHandle().then(
+        (ah) => {
+          clearTimeout(timer);
+          if (gaveUp) ah.close();
+          else resolve(ah);
+        },
+        (err) => {
+          clearTimeout(timer);
+          if (!gaveUp) reject(err);
+        },
+      );
+    });
+  }
   async function readBytes(path) {
     const [dir, name] = await parentFor(path, false);
     const fh = await dir.getFileHandle(name);
-    const ah = await fh.createSyncAccessHandle();
+    const ah = await acquireHandle(fh);
     try {
       const size = ah.getSize();
       const buf = new Uint8Array(size);
@@ -149,7 +173,7 @@ export async function createOpfsPersistence({
 
   async function readJsonFile(name) {
     const fh = await base.getFileHandle(name); // throws NotFoundError when absent
-    const ah = await fh.createSyncAccessHandle();
+    const ah = await acquireHandle(fh);
     try {
       const size = ah.getSize();
       const buf = new Uint8Array(size);

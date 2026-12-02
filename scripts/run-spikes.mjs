@@ -127,6 +127,7 @@ const VENDORS = {
 const SPIKES = [
   // --- offline (no live registry) --------------------------------------------
   { name: "toolchain", file: "spike-toolchain.mjs", net: false, timeout: 60000 },
+  { name: "feega-fixes", file: "spike-feega-fixes.mjs", net: false, needsWasm: true, timeout: 120000 },
   // The tiers themselves: an offline spike that cannot run without the --net
   // provisioning is a category error, and `http-binary-body` shipped as one —
   // green here, exit 2 in the verify job. Pure static reads of this file, the
@@ -158,6 +159,7 @@ const SPIKES = [
   // changed was dropped on reload — invisible while nothing read the field, and a
   // real EACCES once access(X_OK) enforced a genuine execute bit. Same in-memory
   // OPFS, no kernel, no Wasm.
+  { name: "opfs-stuck-handle", file: "spike-opfs-stuck-handle.mjs", net: false, timeout: 60000 },
   { name: "opfs-mode", file: "spike-opfs-mode.mjs", net: false, timeout: 60000 },
   // The gates above read `public/vendor`, which is gitignored build output: it
   // survives between commands on a developer's machine and has never existed on
@@ -440,6 +442,7 @@ const SPIKES = [
   // dependencies, which the spike asserts rather than assumes.
   { name: "bun-templates", file: "spike-bun-templates.mjs", net: false, needsWasm: true, timeout: 180000 },
   // --- network: graduated templates gated here -------------------------------
+  { name: "feega-npm-range", file: "spike-feega-npm-range.mjs", net: true, timeout: 180000 },
   { name: "koa", file: "spike-koa.mjs", net: true },
   { name: "hono", file: "spike-hono.mjs", net: true },
   // The S3 template. Installs the AWS SDK (net), then talks to an in-VM S3 that

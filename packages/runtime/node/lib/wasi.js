@@ -645,21 +645,25 @@ export default function (exports, require, module, process) {
         let offset = 0;
         let idx = Number(cookie);
         for (; idx < names.length; idx++) {
+          if (offset >= bufLen) break;
           const nameBytes = encoder.encode(names[idx]);
           const entrySize = 24 + nameBytes.length; // dirent header (24) + name
-          if (offset + entrySize > bufLen) break;
           let ft = FILETYPE_UNKNOWN;
           try {
             ft = filetypeOf(fs.lstatSync(normalize(rec.hostPath + "/" + names[idx])));
           } catch {
             /* unknown */
           }
-          dv.setBigUint64(bufPtr + offset, BigInt(idx + 1), true); // d_next
-          dv.setBigUint64(bufPtr + offset + 8, 0n, true); // d_ino
-          dv.setUint32(bufPtr + offset + 16, nameBytes.length, true); // d_namlen
-          dv.setUint8(bufPtr + offset + 20, ft); // d_type
-          mem.set(nameBytes, bufPtr + offset + 24);
-          offset += entrySize;
+          const entry = new Uint8Array(entrySize);
+          const entryView = new DataView(entry.buffer);
+          entryView.setBigUint64(0, BigInt(idx + 1), true); // d_next
+          entryView.setUint32(16, nameBytes.length, true); // d_namlen
+          entryView.setUint8(20, ft); // d_type
+          entry.set(nameBytes, 24);
+          // WASI: a last entry that does not fit is truncated, filling the buffer
+          const fitting = entry.subarray(0, Math.min(entrySize, bufLen - offset));
+          mem.set(fitting, bufPtr + offset);
+          offset += fitting.length;
         }
         dv.setUint32(resultPtr, offset, true);
         return ESUCCESS;

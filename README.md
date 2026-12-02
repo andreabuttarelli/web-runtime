@@ -1,3 +1,8 @@
+> **Forked from [Vivari](https://github.com/maitrungduc1410/vivari) by [maitrungduc1410](https://github.com/maitrungduc1410).**
+> MIT licensed, license and copyright kept. This fork carries the fixes Feega Cloud
+> needed, listed in [FEEGA_FIXES.md](./FEEGA_FIXES.md), and is consumed by Feega as a
+> vendored tarball. Package names are unchanged and nothing here is published to npm.
+
 # Vivari
 
 <div align="center">

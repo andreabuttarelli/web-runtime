@@ -24,6 +24,7 @@ import {
   NATIVE_WASM_ALIASES as PACKAGE_ALIASES,
   NATIVE_DROPIN_ALIASES as DROPIN_ALIASES,
   synthesizeRemappedPackument,
+  mergeLockstepPackument,
 } from "../../../runtime/toolchain-shims.js";
 // The egress header policy (what survives CORS) lives beside the alias tables so
 // the browser worker and the headless probes share one definition.
@@ -180,9 +181,14 @@ async function doFetch(url, init) {
             }
           }
         } else {
-          const res = await fetch(rewrite(alias.targetUrl), opts);
+          const [res, srcRes] = await Promise.all([
+            fetch(rewrite(alias.targetUrl), opts),
+            fetch(rewrite(url), opts).catch(() => null),
+          ]);
           if (res.ok) {
-            const json = rewritePackument(await res.json(), alias.src);
+            const target = await res.json();
+            const merged = srcRes && srcRes.ok ? mergeLockstepPackument(await srcRes.json(), target, alias.src) : null;
+            const json = merged || rewritePackument(target, alias.src);
             const body = new TextEncoder().encode(JSON.stringify(json)).buffer;
             const headers = {};
             for (const [k, v] of res.headers) headers[k] = v;

@@ -14,9 +14,11 @@ const locked = (what) =>
 // Options:
 //   move: give file handles a move(newName) that replaces the target, as Chrome does.
 //         Off, the mirror takes its copy fallback.
+//   hangOn(name): true makes createSyncAccessHandle on that file never settle, as a
+//         handle still held by a closed page's worker can.
 //   beforeFileHandle(name): awaited at the start of every getFileHandle, so a test can
 //         pause a write half way through.
-export function fakeOpfs({ move = true, beforeFileHandle } = {}) {
+export function fakeOpfs({ move = true, beforeFileHandle, hangOn } = {}) {
   const directory = () => ({ dirs: new Map(), files: new Map(), open: new Set() });
   const root = directory();
   const handle = (dir) => ({
@@ -33,6 +35,7 @@ export function fakeOpfs({ move = true, beforeFileHandle } = {}) {
       if (!dir.files.has(name)) throw notFound("file");
       const file = {
         async createSyncAccessHandle() {
+          if (hangOn && hangOn(name)) return new Promise(() => {});
           if (dir.open.has(name)) throw locked(name);
           dir.open.add(name);
           return {

@@ -136,6 +136,32 @@ export function synthesizeRemappedPackument(sourceJson, targetJson, src) {
   };
 }
 
+/**
+ * Build the packument for a lockstep drop-in (NATIVE_WASM_ALIASES): the target's
+ * versions, presented under the source name, plus every source version the target
+ * never published. `rollup@^3` has no `@rollup/wasm-node` build (that package
+ * starts at 4.0.0-12), so serving the target alone made every pre-4 range fail
+ * with ETARGET; those versions come from the source verbatim (pure JS, no native
+ * binary to replace).
+ *
+ * @param {any} sourceJson  the source package's real packument
+ * @param {any} targetJson  the drop-in's packument
+ * @param {string} src      the source name to present the packument under
+ * @returns {any|null} the merged packument, or null if the target is unusable
+ */
+export function mergeLockstepPackument(sourceJson, targetJson, src) {
+  if (!targetJson || typeof targetJson !== "object" || !targetJson.versions) return null;
+  const versions = {};
+  const sourceVersions = (sourceJson && sourceJson.versions) || {};
+  for (const v of Object.keys(sourceVersions)) versions[v] = sourceVersions[v];
+  for (const v of Object.keys(targetJson.versions)) {
+    const manifest = targetJson.versions[v];
+    if (!manifest || typeof manifest !== "object") continue;
+    versions[v] = { ...manifest, name: src, _id: src + "@" + (manifest.version || v) };
+  }
+  return { ...targetJson, name: src, _id: src, versions };
+}
+
 // Marker injected into pnpm's packageRequester once patched (idempotency + test check).
 export const PNPM_STORE_ALIAS_MARKER = "[Vivari] pnpm store alias remap";
 

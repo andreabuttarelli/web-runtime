@@ -220,8 +220,8 @@ export function createProcess({ pid = 1, ppid = 0, argv = [], env = {}, cwd = "/
     });
   };
 
-  const nowNs = () =>
-    BigInt(Math.round((globalThis.performance?.now?.() ?? Date.now()) * 1e6));
+  const nativeNow = globalThis.performance?.now?.bind(globalThis.performance) ?? Date.now;
+  const nowNs = () => BigInt(Math.round(nativeNow() * 1e6));
 
   const hrtime = (prev) => {
     const ns = nowNs();

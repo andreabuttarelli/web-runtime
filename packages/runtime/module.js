@@ -362,7 +362,18 @@ export function createModuleSystem({ fs, path, builtins, process, globals, nodeM
     return null;
   }
 
+  function requestString(request) {
+    if (typeof request === "string") return request;
+    if (request && typeof request.href === "string") return request.href;
+    const err = new TypeError(
+      'The "id" argument must be of type string. Received ' + (request === null ? "null" : typeof request),
+    );
+    err.code = "ERR_INVALID_ARG_TYPE";
+    throw err;
+  }
+
   function resolveFilename(request, fromDir) {
+    request = requestString(request);
     // Any file: specifier, not just "file://": `file:/home/user/x` is the same URL
     // with one slash, and Node accepts it as a dynamic import.
     if (request.startsWith("file:")) request = fromFileUrl(request);
@@ -466,7 +477,39 @@ export function createModuleSystem({ fs, path, builtins, process, globals, nodeM
     return require;
   }
 
+  const DATA_URL = /^data:([^,;]*)((?:;[^,;]*)*),(.*)$/s;
+
+  function dataUrlSource(request) {
+    const m = DATA_URL.exec(request);
+    if (!m) throw new Error(`Invalid data: URL '${request.slice(0, 40)}'`);
+    const body = m[3];
+    if (/;base64$/i.test(m[2])) return Buffer.from(body, "base64").toString("utf8");
+    return decodeURIComponent(body);
+  }
+
+  function loadDataUrl(request, fromDir) {
+    if (urlCache[request]) return urlCache[request].exports;
+    const source = dataUrlSource(request);
+    let hash = 0;
+    for (let i = 0; i < request.length; i++) hash = (hash * 31 + request.charCodeAt(i)) | 0;
+    const filename = path.join(fromDir, `__data_url_${(hash >>> 0).toString(16)}__.mjs`);
+    const module = new Module(filename);
+    module.paths = nodeModulesPaths(fromDir);
+    urlCache[request] = module;
+    let ok = false;
+    try {
+      compile(module, filename, source);
+      ok = true;
+    } finally {
+      if (!ok) delete urlCache[request];
+    }
+    module.loaded = true;
+    return module.exports;
+  }
+
   function load(request, fromDir) {
+    request = requestString(request);
+    if (request.startsWith("data:")) return loadDataUrl(request, fromDir);
     const r = resolveFilename(request, fromDir);
     if (r.builtin) {
       if (Object.prototype.hasOwnProperty.call(builtins, r.id)) return builtins[r.id];

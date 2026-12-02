@@ -19,6 +19,7 @@ import {
   NATIVE_WASM_ALIASES,
   NATIVE_DROPIN_ALIASES,
   synthesizeRemappedPackument,
+  mergeLockstepPackument,
 } from "../../packages/runtime/toolchain-shims.js";
 
 const encodePkgSegment = (n) =>
@@ -109,8 +110,15 @@ export function createAliasedFetcher() {
               if (json) return jsonResult(json);
             }
           } else {
-            const r = await fetch(alias.targetUrl, { redirect: "follow", ...(init || {}) });
-            if (r.ok) return jsonResult(rewritePackument(await r.json(), alias.src), r.status, r.statusText);
+            const [r, srcRes] = await Promise.all([
+              fetch(alias.targetUrl, { redirect: "follow", ...(init || {}) }),
+              fetch(url, { redirect: "follow", ...(init || {}) }).catch(() => null),
+            ]);
+            if (r.ok) {
+              const target = await r.json();
+              const merged = srcRes && srcRes.ok ? mergeLockstepPackument(await srcRes.json(), target, alias.src) : null;
+              return jsonResult(merged || rewritePackument(target, alias.src), r.status, r.statusText);
+            }
           }
         } catch {
           // Network/parse failure — fall back to the un-aliased fetch below.

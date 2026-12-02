@@ -188,9 +188,16 @@ const VER_CAPTURE = "([0-9]+(?:\\.[0-9]+){0,3}(?:-[0-9A-Za-z.]+)?)";
 
 // Compile the spawn-block template into a regex that captures the version literal,
 // so a patch-compatible release (same block shape, new version) still matches.
+// Older esbuild (0.19, Vite 5's) formats a one-statement `if` without braces over two
+// lines, newer ones on a single line: the template's one-line ifs match both.
 function compileOldRegex() {
-  const escaped = ESB_INPROC_OLD.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(escaped.replace("%VER%", VER_CAPTURE));
+  const marked = ESB_INPROC_OLD.replace(/if \(([^)\n]+)\) ([^\n{]+;)/g, "\u0000$1\u0001$2\u0002");
+  const escaped = marked.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const tolerant = escaped.replace(
+    /\u0000([^\u0001]*)\u0001([^\u0002]*)\u0002/g,
+    (_, cond, stmt) => `if \\(${cond}\\)(?: |\\n\\s*)${stmt}`,
+  );
+  return new RegExp(tolerant.replace("%VER%", VER_CAPTURE));
 }
 const ESB_OLD_RE = compileOldRegex();
 
