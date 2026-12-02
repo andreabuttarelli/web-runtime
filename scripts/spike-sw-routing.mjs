@@ -349,12 +349,12 @@ console.log("\n11. a module Vite INJECTS into the worker is left to the browser"
     await event.responded;
     ok(ctx.__proxied?.port === 5173, "and still proxied into the VM");
   }
-  // The page asks for it too, milliseconds earlier, and that one works today.
-  // Leave it alone: this bypass must not widen beyond the case that is broken.
+  // The page asks for it too, milliseconds earlier. It is the page's own request, so
+  // since case 16 it is left to the network like every other request of the page.
   {
     const ctx = loadSw();
     const event = dispatch(ctx, { url: ENV_MJS, referrer: `${ORIGIN}/@vite/client`, clientUrl: `${ORIGIN}/` });
-    ok(event.responded !== undefined, "the page's own env.mjs is untouched by this change");
+    ok(event.responded === undefined, "the page's own env.mjs is left to the network");
   }
 }
 
@@ -465,6 +465,22 @@ console.log("\n15. a worker script requested by the embedding page is left to th
   ok(nested.responded === undefined, "a nested worker script is not routed by client");
   const previewWorker = dispatch(ctx, { url: ORIGIN + "/worker.js", referrer: ORIGIN + "/preview/5173/", clientUrl: ORIGIN + "/preview/5173/", destination: "worker" });
   ok(previewWorker.responded !== undefined, "a Web Worker the preview app starts is still proxied into the VM");
+}
+
+console.log("\n16. the embedding page's own requests never wait on the service worker");
+{
+  const page = ORIGIN + "/app/cloud/open";
+  const ctx = loadSw();
+  const asset = dispatch(ctx, { url: ORIGIN + "/.vite-deps/deps/chunk-1.js", referrer: ORIGIN + "/src/main.js", clientUrl: page });
+  ok(asset.responded === undefined, "an asset requested by one of the page's modules is left to the network");
+  const api = dispatch(ctx, { url: ORIGIN + "/api/cloud/repo", referrer: page, clientUrl: page });
+  ok(api.responded === undefined, "a fetch from the page is left to the network");
+  const bare = dispatch(ctx, { url: ORIGIN + "/api/x", referrer: ORIGIN + "/", clientUrl: ORIGIN + "/preview/5173/" });
+  ok(bare.responded !== undefined, "an origin-only referrer is ambiguous: still routed by client");
+  const none = dispatch(ctx, { url: ORIGIN + "/api/x", referrer: "", clientUrl: ORIGIN + "/preview/5173/" });
+  ok(none.responded !== undefined, "no referrer: still routed by client");
+  const preview = dispatch(ctx, { url: ORIGIN + "/api/x", referrer: ORIGIN + "/preview/5173/", clientUrl: ORIGIN + "/preview/5173/" });
+  ok(preview.responded !== undefined, "a request from a preview page still reaches the VM");
 }
 
 console.log(

@@ -74,3 +74,34 @@ Two changes, neither proven to be the whole cause:
 - `packages/kernel-host/opfs-persistence.js`: restore gives up after 3 s on a file whose
   `createSyncAccessHandle()` never settles and skips that entry (the restore loop's own
   comment records such acquisitions wedging boot). Test: `scripts/spike-opfs-stuck-handle.mjs`.
+
+## 8. WebKit: "Service Worker context closed" fails the page's own module load
+
+`packages/studio/public/sw.js`. Every same-origin request that no earlier branch bypassed
+was taken over with `respondWith(routeByClient(...))`, including the embedding page's own
+modules, chunks and fetches. Each then waited on `clients.get()` and a pass-through
+`fetch()` inside the worker. On WebKit the worker can be terminated mid-load, and the
+page's module imports failed with `Service Worker context closed` / `Importing a module
+script failed`: the app never started and the open showed no phase for minutes. Loop of
+cold+warm opens on WebKit (property-pulse, 3 browsers at once): 1 of 8 hit it; 0 of 20
+after the change. A request whose referrer is a same-origin page that is not a preview (and
+not the bare origin) is now left to the network synchronously; an absent or origin-only
+referrer is still routed by client. Test: case 16 of `scripts/spike-sw-routing.mjs`.
+
+## 9. node:crypto kept the global crypto it saw at load
+
+`packages/runtime/builtins/process.js`, `packages/runtime/node/lib/crypto.js`. esbuild-wasm
+0.18's `wasm_exec_node.js` replaces `globalThis.crypto` with a `randomFillSync` wrapper; the
+lib read the global when first loaded, so it called the wrapper back (stack overflow, or
+`undefined`). It now uses the crypto captured when the process started. Test: the
+`randomFillSync` shim case in `spike-feega-fixes.mjs`.
+
+## Known, not fixed: eslint-plugin-prettier hangs (synckit)
+
+`eslint-plugin-prettier` runs prettier through `synckit`: a worker posts its result on a
+MessagePort, the caller blocks on `Atomics.wait`, then reads the port with
+`receiveMessageOnPort`. A platform MessagePort does not deliver while the thread is
+blocked, so `receiveMessageOnPort` returns `undefined` after the wait returns `ok` and the
+lint never finishes. Any Vite project with `vite-plugin-eslint2` + `eslint-plugin-prettier`
+stops answering requests after the first one (`vite-vanilla-js-template`: "Preview timed
+out"). Needs a synchronous side channel for ports handed to a Worker.

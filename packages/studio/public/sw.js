@@ -1404,8 +1404,28 @@ self.addEventListener("fetch", (event) => {
   // navigations, so they still flow through routeByClient below.
   if (event.request.mode === "navigate") return;
 
+  // The embedding page's own requests (its modules, chunks, fetches) carry a
+  // same-origin referrer that is not a preview. Taking them over with respondWith made
+  // each wait on a clients.get() and a pass-through fetch inside the worker, and WebKit
+  // terminating the worker mid-load failed them ("Service Worker context closed"), so the
+  // page's module graph never loaded and the open sat with no phase. An origin-only or
+  // absent referrer proves nothing and is still routed by client.
+  if (referrerProvesNotPreview(event.request.referrer)) return;
+
   event.respondWith(routeByClient(event, url));
 });
+
+function referrerProvesNotPreview(referrer) {
+  if (!referrer) return false;
+  let r;
+  try {
+    r = new URL(referrer);
+  } catch {
+    return false;
+  }
+  if (r.origin !== self.location.origin || r.pathname === "/") return false;
+  return !/\/preview\/\d+\//.test(r.pathname);
+}
 
 // Resolve a root-absolute request to its in-VM port by inspecting the client
 // (the iframe document) that issued it — its URL carries /preview/<port>/. If it
