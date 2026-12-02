@@ -84,9 +84,13 @@ modules, chunks and fetches. Each then waited on `clients.get()` and a pass-thro
 page's module imports failed with `Service Worker context closed` / `Importing a module
 script failed`: the app never started and the open showed no phase for minutes. Loop of
 cold+warm opens on WebKit (property-pulse, 3 browsers at once): 1 of 8 hit it; 0 of 20
-after the change. A request whose referrer is a same-origin page that is not a preview (and
-not the bare origin) is now left to the network synchronously; an absent or origin-only
-referrer is still routed by client. A module a preview loaded has a root-absolute URL and is the referrer of its own imports, so paths the worker routed into the VM are remembered and such a referrer still counts as a preview's (a first version bypassed them: `vite-vanilla-js-template` got 404 for every import of its entry module). Tests: cases 16 and 17 of `scripts/spike-sw-routing.mjs`.
+after the change. The first version left to the network every request whose referrer was a
+same-origin non-preview page. That was wrong: a module a preview loaded has a root-absolute
+URL and is the referrer of its own imports, so those got 404 and `vite-vanilla-js-template`
+showed a blank page. Only the embedder can tell its own paths apart, so the bypass is now
+opt-in: the worker calls `self.vvPageOwnedReferrer(pathname)` if the embedder defined it (a
+referrer that is a preview, absent or the bare origin is never the page's). Tests: cases 16 and
+17 of `scripts/spike-sw-routing.mjs`.
 
 ## 9. node:crypto kept the global crypto it saw at load
 

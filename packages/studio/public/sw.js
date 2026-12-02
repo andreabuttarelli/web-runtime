@@ -1404,27 +1404,28 @@ self.addEventListener("fetch", (event) => {
   // navigations, so they still flow through routeByClient below.
   if (event.request.mode === "navigate") return;
 
-  // The embedding page's own requests (its modules, chunks, fetches) carry a
-  // same-origin referrer that is not a preview. Taking them over with respondWith made
-  // each wait on a clients.get() and a pass-through fetch inside the worker, and WebKit
-  // terminating the worker mid-load failed them ("Service Worker context closed"), so the
-  // page's module graph never loaded and the open sat with no phase. An origin-only or
-  // absent referrer proves nothing and is still routed by client.
-  if (referrerProvesNotPreview(event.request.referrer)) return;
+  // The embedding page's own requests (its modules, chunks, fetches). Taking them over
+  // with respondWith made each wait on a clients.get() and a pass-through fetch inside
+  // the worker, and WebKit terminating the worker mid-load failed them ("Service Worker
+  // context closed"): the page's module graph never loaded and the open sat with no
+  // phase. Only the embedder can say which paths are its own (a module a preview loaded
+  // has a root-absolute URL too), so this is opt-in: self.vvPageOwnedReferrer(pathname).
+  if (referrerIsPageOwned(event.request.referrer)) return;
 
   event.respondWith(routeByClient(event, url));
 });
 
-function referrerProvesNotPreview(referrer) {
-  if (!referrer) return false;
+function referrerIsPageOwned(referrer) {
+  const owned = self.vvPageOwnedReferrer;
+  if (typeof owned !== "function" || !referrer) return false;
   let r;
   try {
     r = new URL(referrer);
   } catch {
     return false;
   }
-  if (r.origin !== self.location.origin || r.pathname === "/") return false;
-  return !/\/preview\/\d+\//.test(r.pathname) && !servedPaths.has(r.pathname);
+  if (r.origin !== self.location.origin || /\/preview\/\d+\//.test(r.pathname)) return false;
+  return owned(r.pathname) === true;
 }
 
 // Resolve a root-absolute request to its in-VM port by inspecting the client
@@ -1439,19 +1440,9 @@ async function routeByClient(event, url) {
   }
   const m = clientUrl.match(/\/preview\/(\d+)\//);
   if (!m) return passThrough(event, url);
-  rememberServed(url.pathname);
   return handlePreview(event, parseInt(m[1], 10), url.pathname + url.search);
 }
 
-// A module a preview loaded has a root-absolute URL, so the requests it makes carry that
-// URL as referrer, not the preview page's. Paths routed into the VM are remembered, so
-// such a referrer is still known for what it is.
-const SERVED_LIMIT = 5000;
-const servedPaths = new Set();
-function rememberServed(pathname) {
-  if (servedPaths.size >= SERVED_LIMIT) servedPaths.delete(servedPaths.values().next().value);
-  servedPaths.add(pathname);
-}
 
 // True when a referrer is a same-origin URL that is NOT a preview page. Lets the
 // studio's own dev-server requests past the SW without also releasing a

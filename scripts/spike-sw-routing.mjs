@@ -349,12 +349,12 @@ console.log("\n11. a module Vite INJECTS into the worker is left to the browser"
     await event.responded;
     ok(ctx.__proxied?.port === 5173, "and still proxied into the VM");
   }
-  // The page asks for it too, milliseconds earlier. It is the page's own request, so
-  // since case 16 it is left to the network like every other request of the page.
+  // The page asks for it too, milliseconds earlier, and that one works today.
+  // Leave it alone: this bypass must not widen beyond the case that is broken.
   {
     const ctx = loadSw();
     const event = dispatch(ctx, { url: ENV_MJS, referrer: `${ORIGIN}/@vite/client`, clientUrl: `${ORIGIN}/` });
-    ok(event.responded === undefined, "the page's own env.mjs is left to the network");
+    ok(event.responded !== undefined, "the page's own env.mjs is untouched by this change");
   }
 }
 
@@ -467,36 +467,35 @@ console.log("\n15. a worker script requested by the embedding page is left to th
   ok(previewWorker.responded !== undefined, "a Web Worker the preview app starts is still proxied into the VM");
 }
 
-console.log("\n16. the embedding page's own requests never wait on the service worker");
+console.log("\n16. the embedding page's own requests never wait on the service worker, when the embedder says which are its own");
 {
   const page = ORIGIN + "/app/cloud/open";
   const ctx = loadSw();
-  const asset = dispatch(ctx, { url: ORIGIN + "/.vite-deps/deps/chunk-1.js", referrer: ORIGIN + "/src/main.js", clientUrl: page });
+  ctx.self.vvPageOwnedReferrer = (pathname) => /^\/(app|_app)\//.test(pathname);
+  const asset = dispatch(ctx, { url: ORIGIN + "/_app/immutable/chunks/a.js", referrer: ORIGIN + "/_app/immutable/entry/app.js", clientUrl: page });
   ok(asset.responded === undefined, "an asset requested by one of the page's modules is left to the network");
   const api = dispatch(ctx, { url: ORIGIN + "/api/cloud/repo", referrer: page, clientUrl: page });
   ok(api.responded === undefined, "a fetch from the page is left to the network");
   const bare = dispatch(ctx, { url: ORIGIN + "/api/x", referrer: ORIGIN + "/", clientUrl: ORIGIN + "/preview/5173/" });
-  ok(bare.responded !== undefined, "an origin-only referrer is ambiguous: still routed by client");
+  ok(bare.responded !== undefined, "an origin-only referrer is not the page's: routed by client");
   const none = dispatch(ctx, { url: ORIGIN + "/api/x", referrer: "", clientUrl: ORIGIN + "/preview/5173/" });
-  ok(none.responded !== undefined, "no referrer: still routed by client");
+  ok(none.responded !== undefined, "no referrer: routed by client");
   const preview = dispatch(ctx, { url: ORIGIN + "/api/x", referrer: ORIGIN + "/preview/5173/", clientUrl: ORIGIN + "/preview/5173/" });
-  ok(preview.responded !== undefined, "a request from a preview page still reaches the VM");
+  ok(preview.responded !== undefined, "a request from a preview page reaches the VM");
+  const without = loadSw();
+  const unasked = dispatch(without, { url: ORIGIN + "/_app/immutable/chunks/a.js", referrer: ORIGIN + "/_app/immutable/entry/app.js", clientUrl: page });
+  ok(unasked.responded !== undefined, "with no embedder hook nothing is left to the network on the referrer alone");
 }
 
 console.log("\n17. a module a preview served keeps routing the requests it makes");
 {
   const previewPage = ORIGIN + "/preview/5173/";
   const ctx = loadSw();
-  const entry = dispatch(ctx, { url: ORIGIN + "/src/js/main.js", referrer: previewPage, clientUrl: previewPage });
-  await entry.responded;
-  ok(ctx.__proxied?.port === 5173, "the entry module reaches the VM");
-  ctx.__proxied = null;
+  ctx.self.vvPageOwnedReferrer = (pathname) => /^\/(app|_app)\//.test(pathname);
   const css = dispatch(ctx, { url: ORIGIN + "/node_modules/reset/css/reset.css", referrer: ORIGIN + "/src/js/main.js", clientUrl: previewPage });
-  ok(css.responded !== undefined, "an import of that module is not taken for the page's own request");
+  ok(css.responded !== undefined, "an import of a module the preview loaded is routed by client");
   await css.responded;
   ok(ctx.__proxied?.port === 5173, "and reaches the VM");
-  const unserved = dispatch(ctx, { url: ORIGIN + "/.vite-deps/x.js", referrer: ORIGIN + "/src/other.js", clientUrl: ORIGIN + "/app/cloud/open" });
-  ok(unserved.responded === undefined, "a module the VM never served still counts as the page's own");
 }
 
 console.log(
