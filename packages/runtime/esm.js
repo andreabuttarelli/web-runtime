@@ -207,7 +207,7 @@ function helpers(fileUrl, filename) {
     // (analyzeImportedModDifference) and threw "Named export 'default' not found. The
     // requested module 'cssesc' is a CommonJS module…" on astro. __oc_ns is a no-op for
     // an ESM target (already __esModule) and synthesizes the namespace for CJS.
-    "const __oc_import=function(s){return Promise.resolve().then(function(){return __oc_ns(__oc_require(s));});};" +
+    "const __oc_import=function(s){return Promise.resolve().then(function(){var m=__oc_require(s);var p=__oc_require.__ocEvaluating&&__oc_require.__ocEvaluating(m);return p?p.then(function(){return __oc_ns(m);}):__oc_ns(m);});};" +
     importMetaSource(fileUrl, filename)
   );
 }
@@ -549,8 +549,10 @@ export function rewriteCjsDynamicImport(source, filename) {
   // objects dropped it, surfacing as a minified "e is not a function" in PGlite.create().
   const head =
     "const __oc_import=function(s){return Promise.resolve().then(function(){" +
-    "var m=require(s);if(m&&m.__esModule)return m;" +
-    "var ns=Object.create(null);if(m&&(typeof m==='object'||typeof m==='function'))for(var k of Object.keys(m))ns[k]=m[k];ns.default=m;return ns;" +
+    "var m=require(s);var p=require.__ocEvaluating&&require.__ocEvaluating(m);" +
+    "var done=function(){if(m&&m.__esModule)return m;" +
+    "var ns=Object.create(null);if(m&&(typeof m==='object'||typeof m==='function'))for(var k of Object.keys(m))ns[k]=m[k];ns.default=m;return ns;};" +
+    "return p?p.then(done):done();" +
     "});};";
   return head + applyEdits(source, edits);
 }

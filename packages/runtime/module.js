@@ -118,6 +118,7 @@ export function createModuleSystem({ fs, path, builtins, process, globals, nodeM
   const cache = Object.create(null);
   // Modules imported by a file: URL with a ?query or #hash, keyed by path + suffix (see load).
   const urlCache = Object.create(null);
+  const evaluations = new WeakMap();
   // The entry module (Node's `require.main` / `process.mainModule`). Set by
   // runMain; every require's `require.main` points at it.
   let mainModule = undefined;
@@ -469,6 +470,7 @@ export function createModuleSystem({ fs, path, builtins, process, globals, nodeM
     // project's typescript). Falls back to this module's own dir.
     require.resolve = (request, options) => Module._resolveFilename(request, parent, false, options);
     require.cache = cache;
+    require.__ocEvaluating = (exports) => evaluations.get(exports);
     // Live view of the entry module: it's set during runMain AFTER the entry
     // begins compiling, so a static snapshot here would read undefined for the
     // very module that needs `require.main === module` to be true.
@@ -536,6 +538,7 @@ export function createModuleSystem({ fs, path, builtins, process, globals, nodeM
       if (!ok) delete store[key];
     }
     module.loaded = true;
+    if (module.evaluating && typeof module.evaluating.then === "function") evaluations.set(module.exports, module.evaluating);
     return module.exports;
   }
 

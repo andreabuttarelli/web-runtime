@@ -114,3 +114,13 @@ message that is not plain JSON (Date, Error, transfer list) is written as a mark
 counts stay aligned, and falls back to the platform path. Tests: three cases in
 `scripts/spike-feega-fixes.mjs` (answer after the wait, no duplicate delivery, non-JSON
 fallback).
+
+## 11. import() of a module with top-level await returned before it finished
+
+`packages/runtime/module.js`, `packages/runtime/esm.js`. A module using top-level await
+evaluates to a promise, and `require()` hands its exports back before that promise
+settles. `import()` took them as they were, so `(await import("./merge.js")).default` was
+`undefined` for `export default` after an `await`: `astro-compress` (Astrowind, Astro 7)
+died with `(intermediate value).default is not a function` and the dev server exited.
+`import()` now waits for the module's evaluation promise. Test: the top-level-await case in
+`scripts/spike-feega-fixes.mjs` (direct and nested).

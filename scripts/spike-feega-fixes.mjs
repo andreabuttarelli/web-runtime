@@ -132,6 +132,17 @@ setTimeout(() => {
   port1.close();
 }, 1500);
 `,
+  "import() waits for a module with top-level await to finish (astro-compress)": String.raw`
+const fs = require('fs');
+fs.writeFileSync('/t/tla.mjs', 'const dep = await new Promise((r) => setTimeout(() => r({ make: () => 42 }), 50)); export default dep.make;');
+fs.writeFileSync('/t/outer.mjs', 'export const value = (await import("./tla.mjs")).default();');
+(async () => {
+  const direct = await import('/t/tla.mjs');
+  console.log('DIRECT ' + (typeof direct.default === 'function'));
+  const nested = await import('/t/outer.mjs');
+  console.log('NESTED ' + (nested.value === 42));
+})();
+`,
   "import() of a data: URL module": String.raw`
 (async () => {
   const src = 'import os from "node:os"; export const x = 42; export default "d"; export const sep = typeof os.EOL;';
