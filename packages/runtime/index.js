@@ -1582,7 +1582,7 @@ export function createRuntime({
       const loopbackFetch = nodeModules.require("internal/fetch-loopback");
       const wrappedFetch = function (input, init) {
         const viaHost = (i, n) =>
-          hostFetch.call(this, rewriteHostAlias(i), n).catch((err) => {
+          hostFetch.call(globalThis, rewriteHostAlias(i), n).catch((err) => {
             throw explainFetchFailure(i, err);
           });
         // "tls" (https to an in-VM host) rejects inside fetch(): there is no in-VM

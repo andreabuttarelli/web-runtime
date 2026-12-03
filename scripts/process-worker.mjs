@@ -29,6 +29,16 @@ if (process.env.VV_PLANT_BROWSER_REALM) {
   }
 }
 
+// A browser rule, planted on purpose (spike-feega-fixes sets the variable): the platform's
+// fetch throws "Illegal invocation" unless `this` is the global, and Node's does not care.
+if (process.env.VV_STRICT_FETCH) {
+  const nodeFetch = globalThis.fetch;
+  globalThis.fetch = function fetch(input, init) {
+    if (this !== undefined && this !== globalThis) throw new TypeError("Failed to execute 'fetch' on 'WorkerGlobalScope': Illegal invocation");
+    return nodeFetch(input, init);
+  };
+}
+
 const { bootProcess } = await import("../packages/runtime/boot.js");
 
 // A browser hazard, planted on purpose (spike-fatal-errors sets the variable).

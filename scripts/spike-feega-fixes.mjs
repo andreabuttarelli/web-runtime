@@ -8,6 +8,7 @@ import { maybePatchEsbuildInProcess } from "../packages/runtime/esbuild-inproc-p
 import fsHost from "node:fs";
 import path from "node:path";
 
+process.env.VV_STRICT_FETCH = "1";
 let failed = 0;
 const ok = (cond, msg) => {
   console.log((cond ? "  ✓ " : "  ✗ ") + msg);
@@ -180,6 +181,13 @@ fs.writeFileSync('/t/user.mjs', 'import { named } from "./plug.mjs";\nexport con
   try { value = (await import('/t/user.mjs')).result; } catch (e) { console.log('ERR ' + e.message); }
   console.log('NAMED ' + (value === 'ok'));
 })();
+`,
+  "fetch called as a method of another object still reaches the host fetch (astro fonts)": String.raw`
+const holder = { fetch: globalThis.fetch };
+holder.fetch('http://example.invalid/font.woff2').then(
+  () => console.log('FETCHTHIS true'),
+  (e) => console.log('FETCHTHIS ' + !/Illegal invocation/.test(String(e && (e.cause?.message ?? e.message)))),
+);
 `,
   "import() of a data: URL module": String.raw`
 (async () => {
