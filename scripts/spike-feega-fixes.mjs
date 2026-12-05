@@ -144,6 +144,22 @@ fs.writeFileSync('/t/outer.mjs', 'export const value = (await import("./tla.mjs"
   console.log('NESTED ' + (nested.value === 42));
 })();
 `,
+  "a static import of a module with top-level await sees its default export (adapter-auto in a Vite 8 config)": String.raw`
+const fs = require('fs');
+fs.writeFileSync('/t/adapter.mjs', 'const make = await new Promise((r) => setTimeout(() => r(() => ({ name: "auto" })), 50)); export default () => make();');
+fs.writeFileSync('/t/config.mjs', 'import adapter from "./adapter.mjs"; export const name = adapter().name;');
+fs.writeFileSync('/t/chain.mjs', 'import { name } from "./config.mjs"; export const seen = name;');
+fs.writeFileSync('/t/adapter2.mjs', 'const v = await new Promise((r) => setTimeout(() => r("two"), 20)); export default () => ({ name: v });');
+fs.writeFileSync('/t/two.mjs', 'import a from "./adapter.mjs"; import b from "./adapter2.mjs"; export const both = a().name + b().name;');
+(async () => {
+  const direct = await import('/t/config.mjs');
+  console.log('STATIC ' + (direct.name === 'auto'));
+  const chained = await import('/t/chain.mjs');
+  console.log('CHAIN ' + (chained.seen === 'auto'));
+  const two = await import('/t/two.mjs');
+  console.log('TWO ' + (two.both === 'autotwo'));
+})().catch((e) => console.log('ERR ' + e.message));
+`,
   "worker_threads has markAsUncloneable (undici 7)": String.raw`
 const wt = require('worker_threads');
 const o = {};

@@ -207,6 +207,7 @@ function helpers(fileUrl, filename) {
     // (analyzeImportedModDifference) and threw "Named export 'default' not found. The
     // requested module 'cssesc' is a CommonJS module…" on astro. __oc_ns is a no-op for
     // an ESM target (already __esModule) and synthesizes the namespace for CJS.
+    "const __oc_static=function(s){var m=__oc_require(s);var p=__oc_require.__ocEvaluating&&__oc_require.__ocEvaluating(m);if(p)throw{__ocPending:p};return m;};" +
     "const __oc_import=function(s){return Promise.resolve().then(function(){var m=__oc_require(s);var p=__oc_require.__ocEvaluating&&__oc_require.__ocEvaluating(m);return p?p.then(function(){return __oc_ns(m);}):__oc_ns(m);});};" +
     importMetaSource(fileUrl, filename)
   );
@@ -646,7 +647,7 @@ export function transpileEsm(source, filename) {
       fromRanges.push([imp.ss, imp.se]);
       const clause = stmt.slice(6).trimStart();
       const m = uniq();
-      prelude.push("const " + m + "=__oc_require(" + JSON.stringify(spec) + ");");
+      prelude.push("const " + m + "=__oc_static(" + JSON.stringify(spec) + ");");
       if (clause.startsWith("*")) {
         const rest = clause.slice(1).trimStart();
         const asMatch = rest.match(new RegExp("^as\\s+(" + ID + ")"));
@@ -681,10 +682,10 @@ export function transpileEsm(source, filename) {
       const clause = stmt.slice(6).trimStart();
       const c = parseImportClause(clause);
       if (c.sideEffect) {
-        prelude.push("__oc_require(" + JSON.stringify(spec) + ");");
+        prelude.push("__oc_static(" + JSON.stringify(spec) + ");");
       } else {
         const m = uniq();
-        prelude.push("const " + m + "=__oc_require(" + JSON.stringify(spec) + ");");
+        prelude.push("const " + m + "=__oc_static(" + JSON.stringify(spec) + ");");
         if (c.default) prelude.push("const " + c.default + "=__oc_def(" + m + ");");
         if (c.namespace) prelude.push("const " + c.namespace + "=__oc_ns(" + m + ");");
         for (const { imported, local } of c.named) {
@@ -882,7 +883,7 @@ export function transpileEsmLive(source, filename) {
       fromRanges.push([imp.ss, imp.se]);
       const clause = stmt.slice(6).trimStart();
       const m = uniq();
-      prelude.push("const " + m + "=__oc_require(" + JSON.stringify(spec) + ");");
+      prelude.push("const " + m + "=__oc_static(" + JSON.stringify(spec) + ");");
       if (clause.startsWith("*")) {
         const rest = clause.slice(1).trimStart();
         const asMatch = rest.match(new RegExp("^as\\s+(" + ID + ")"));
@@ -898,10 +899,10 @@ export function transpileEsmLive(source, filename) {
     } else {
       const clause = stmt.slice(6).trimStart();
       const c = parseImportClause(clause);
-      if (c.sideEffect) { prelude.push("__oc_require(" + JSON.stringify(spec) + ");"); }
+      if (c.sideEffect) { prelude.push("__oc_static(" + JSON.stringify(spec) + ");"); }
       else {
         const m = uniq();
-        prelude.push("const " + m + "=__oc_require(" + JSON.stringify(spec) + ");");
+        prelude.push("const " + m + "=__oc_static(" + JSON.stringify(spec) + ");");
         if (c.default) liveDefs.push(defLive(c.default, "__oc_def(" + m + ")"));
         if (c.namespace) liveDefs.push(defLive(c.namespace, "__oc_ns(" + m + ")"));
         for (const { imported, local } of c.named) {

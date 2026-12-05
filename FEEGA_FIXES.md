@@ -144,3 +144,17 @@ config of Vite projects such as `vite-vanilla-js-template`) exports `isInvalidSe
 that way and `merge-rules` imports it, so every CSS file failed with `[postcss]
 isInvalidSelector is not a function`. The names the override lacks are now carried over as
 getters. Test: the `module.exports` case in `scripts/spike-feega-fixes.mjs`.
+
+## 14. A static import of a module with top-level await saw its exports early
+
+`packages/runtime/esm.js`, `packages/runtime/module.js`. Fix 11 made `import()` wait for a
+module's evaluation promise; a static `import` did not. `import adapter from
+'@sveltejs/adapter-auto'` (body: `const create_adapter = await get_adapter(); export default
+() => ...`) took the exports before the await finished, so the Vite 8 config of
+`sveltejs/kit-template-default`, bundled by rolldown, failed with `adapter is not a function`
+and the dev server exited. A static import of a module still evaluating now throws
+`{ __ocPending: promise }` from the prelude (`__oc_static`), before this module's body ran;
+`compile` waits for the promise and runs the module again, so its own importers wait for it in
+turn. The pending entry is dropped once it settles, so a later import of a finished module
+stays synchronous. Test: the static-import case in `scripts/spike-feega-fixes.mjs` (direct,
+chained, two dependencies).

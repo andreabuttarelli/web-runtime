@@ -538,7 +538,12 @@ export function createModuleSystem({ fs, path, builtins, process, globals, nodeM
       if (!ok) delete store[key];
     }
     module.loaded = true;
-    if (module.evaluating && typeof module.evaluating.then === "function") evaluations.set(module.exports, module.evaluating);
+    if (module.evaluating && typeof module.evaluating.then === "function") {
+      const exports = module.exports;
+      const done = () => evaluations.delete(exports);
+      evaluations.set(exports, module.evaluating);
+      module.evaluating.then(done, done);
+    }
     return module.exports;
   }
 
@@ -770,7 +775,7 @@ export function createModuleSystem({ fs, path, builtins, process, globals, nodeM
     // re-running only re-defines the (configurable) export getters + re-runs cached
     // requires — no double body side effects. astro's runtime needs this (Fragment,
     // apiContextRoutesSymbol, AstroConfigSchema, globalContentLayer, telemetry, …).
-    const runEsm = () => {
+    const runOnce = () => {
       try {
         return wrapper.call(module.exports, module.exports, require, module);
       } catch (e) {
@@ -794,6 +799,28 @@ export function createModuleSystem({ fs, path, builtins, process, globals, nodeM
         }
         throw e;
       }
+    };
+    // A static import of a module still inside its top-level await throws
+    // { __ocPending: promise } from the prelude, before this module's body ran. Wait
+    // for the dependency, then run again: its exports are complete by then. This
+    // module is then pending itself, so its own importers wait for it the same way.
+    const pendingOf = (e) => (e && typeof e === "object" && e.__ocPending) || null;
+    const runEsm = () => {
+      let ret;
+      try {
+        ret = runOnce();
+      } catch (e) {
+        const pending = pendingOf(e);
+        if (!pending) throw e;
+        isAsync = true;
+        return pending.then(runEsm);
+      }
+      if (!(isAsync && ret && typeof ret.then === "function")) return ret;
+      return ret.catch((e) => {
+        const pending = pendingOf(e);
+        if (!pending) throw e;
+        return pending.then(runEsm);
+      });
     };
     // Debug aid: name the module whose TOP-LEVEL evaluation throws. Parse errors
     // already get the filename appended above, but a runtime throw during a
